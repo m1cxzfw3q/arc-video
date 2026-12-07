@@ -32,6 +32,8 @@ class RawMusic extends Music {
 		backBuffer = buffer;
 		backBuffer.position(backBuffer.limit());
 		// TODO implementation
+		//read();
+		//load();
     }
 
 	public int read (byte[] buffer) {

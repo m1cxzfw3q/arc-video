@@ -92,7 +92,7 @@ abstract public class CommonVideoPlayerDesktop extends AbstractVideoPlayer {
 		VideoDecoder.setDebug(false);
 
 		currentFile = file;
-		inputStream = file.read(256 * 1024);
+		inputStream = (BufferedInputStream) file.read();
 		fileChannel = Channels.newChannel(inputStream);
 
 		isFirstFrame = true;

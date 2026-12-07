@@ -300,6 +300,6 @@ public abstract class OpenALMusic extends Music {
 		/** Called when the end of a media source is reached during playback.
 		 *
 		 * @param music the Music that reached the end of the file */
-		public abstract void onCompletion (Music music);
+        void onCompletion(Music music);
 	}
 }

@@ -284,55 +284,6 @@ public class OpenALSdl3Audio extends Sdl3Audio {
 			music.items[i].update();
 	}
 
-	public long getSoundId (int sourceId) {
-		Long soundId = sourceToSoundId.get(sourceId);
-		return soundId != null ? soundId : -1;
-	}
-
-	public int getSourceId (long soundId) {
-		Integer sourceId = soundIdToSource.get(soundId);
-		return sourceId != null ? sourceId : -1;
-	}
-
-	public void stopSound (long soundId) {
-		Integer sourceId = soundIdToSource.get(soundId);
-		if (sourceId != null) alSourceStop(sourceId);
-	}
-
-	public void pauseSound (long soundId) {
-		Integer sourceId = soundIdToSource.get(soundId);
-		if (sourceId != null) alSourcePause(sourceId);
-	}
-
-	public void resumeSound (long soundId) {
-		int sourceId = soundIdToSource.get(soundId, -1);
-		if (sourceId != -1 && alGetSourcei(sourceId, AL_SOURCE_STATE) == AL_PAUSED) alSourcePlay(sourceId);
-	}
-
-	public void setSoundGain (long soundId, float volume) {
-		Integer sourceId = soundIdToSource.get(soundId);
-		if (sourceId != null) AL10.alSourcef(sourceId, AL10.AL_GAIN, volume);
-	}
-
-	public void setSoundLooping (long soundId, boolean looping) {
-		Integer sourceId = soundIdToSource.get(soundId);
-		if (sourceId != null) alSourcei(sourceId, AL10.AL_LOOPING, looping ? AL10.AL_TRUE : AL10.AL_FALSE);
-	}
-
-	public void setSoundPitch (long soundId, float pitch) {
-		Integer sourceId = soundIdToSource.get(soundId);
-		if (sourceId != null) AL10.alSourcef(sourceId, AL10.AL_PITCH, pitch);
-	}
-
-	public void setSoundPan (long soundId, float pan, float volume) {
-		int sourceId = soundIdToSource.get(soundId, -1);
-		if (sourceId != -1) {
-			AL10.alSource3f(sourceId, AL10.AL_POSITION, Mathf.cos((pan - 1) * Mathf.halfPi), 0,
-				Mathf.sin((pan + 1) * Mathf.halfPi));
-			AL10.alSourcef(sourceId, AL10.AL_GAIN, volume);
-		}
-	}
-
 	@Override
 	public void dispose () {
 		if (noDevice) return;
