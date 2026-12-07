@@ -14,7 +14,7 @@
  * limitations under the License.
  ******************************************************************************/
 
-package arc.util.reflect;
+package arc.util;
 
 /** Utilities for Class reflection.
  * @author nexsoftware */
@@ -50,5 +50,11 @@ public final class ClassReflection {
 
 	public static Class getClassCaller() {
 		return getClassCaller(ClassReflection.class.getClassLoader());
+	}
+
+	public static class ReflectionException extends Exception {
+		public ReflectionException (String message, Throwable cause) {
+			super(message, cause);
+		}
 	}
 }

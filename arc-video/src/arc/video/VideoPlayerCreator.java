@@ -20,8 +20,8 @@ import arc.Application.ApplicationType;
 import arc.Core;
 import arc.util.Log;
 import arc.util.Nullable;
-import arc.util.reflect.ClassReflection;
-import arc.util.reflect.ReflectionException;
+import arc.util.ClassReflection;
+import arc.util.ClassReflection.ReflectionException;
 
 /** This class is used to provide a way of creating a VideoPlayer, without knowing the platform the program is running on. This
  * has to be extended for each supported platform.

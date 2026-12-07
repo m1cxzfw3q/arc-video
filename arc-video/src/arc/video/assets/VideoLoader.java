@@ -43,10 +43,10 @@ public class VideoLoader extends AsynchronousAssetLoader<VideoPlayer, VideoLoade
 		videoPlayer = null;
 		videoPlayer = VideoPlayerCreator.createVideoPlayer();
 		videoPlayer.setFilter(parameter.minFilter, parameter.magFilter);
-		videoPlayer.setLooping(parameter.looping);
-		videoPlayer.setVolume(parameter.volume);
 		try {
 			videoPlayer.load(file);
+			videoPlayer.setLooping(parameter.looping);
+			videoPlayer.setVolume(parameter.volume);
 		} catch (FileNotFoundException ignored) {
 			Log.err("[arc-video] Video file " + fileName + " not found");
 		}

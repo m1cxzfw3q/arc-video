@@ -2,8 +2,6 @@ configure([
         project(":arc-video-core"),
         project(":arc-video-android"),
         project(":arc-video-desktop"),
-        project(":arc-video-desktop:arc-video-sdl"),
-        project(":arc-video-desktop:arc-video-sdl3"),
 ])
         {
             apply plugin: 'maven-publish'

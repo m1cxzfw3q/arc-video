@@ -35,7 +35,7 @@ import arc.video.VideoDecoder.VideoDecoderBuffers;
 /** Desktop implementation of the VideoPlayer
  *
  * @author Rob Bogie rob.bogie@codepoke.net */
-abstract public class CommonVideoPlayerDesktop extends AbstractVideoPlayer {
+abstract public class VideoPlayerDesktop extends AbstractVideoPlayer {
 	VideoDecoder decoder;
 	Texture texture;
 	Music audio;
@@ -58,10 +58,12 @@ abstract public class CommonVideoPlayerDesktop extends AbstractVideoPlayer {
 
 	boolean playing = false;
 
-	public CommonVideoPlayerDesktop () {
+	public VideoPlayerDesktop() {
 	}
 
-	abstract Music createMusic (VideoDecoder decoder, ByteBuffer audioBuffer, int audioChannels, int sampleRate);
+	private Music createMusic (VideoDecoder decoder, ByteBuffer audioBuffer, int audioChannels, int sampleRate) {
+		return new RawMusic(decoder, audioBuffer, audioChannels, sampleRate);
+	};
 
 	private int getTextureWidth () {
 		return videoBufferWidth;
