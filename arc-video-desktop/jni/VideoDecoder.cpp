@@ -204,7 +204,7 @@ void VideoDecoder::loadContainer(VideoBufferInfo* bufferInfo) {
         AVStream *audioStream = formatContext->streams[audioStreamIndex];
         avcodec_parameters_to_context(audioCodecContext, audioStream->codecpar);
 
-        bufferInfo->audioChannels = audioCodecContext->ch_layout.nb_channels;
+        bufferInfo->audioChannels = 2;
         bufferInfo->audioSampleRate = audioCodecContext->sample_rate;
 
         if(avcodec_open2(audioCodecContext, audioCodec, NULL) < 0) {

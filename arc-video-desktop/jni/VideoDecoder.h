@@ -126,6 +126,9 @@ public:
      */
     bool isBuffered();
     bool hasFrameBuffered();
+
+    /** @return true once the audio decoder has reached EOF (or errored out). */
+    bool isAudioOutputEnded() const { return audioOutputEnded; }
 private:
     int decodeAudio(void* audioBuffer, int buf_samples);
 

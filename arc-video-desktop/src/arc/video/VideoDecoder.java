@@ -277,6 +277,12 @@ public native boolean isBuffered ();/*
 	return pointer->isBuffered();
 */
 
+/** @return true once the audio stream has been fully decoded (or has errored). */
+public native boolean isAudioOutputEnded();/*
+    VideoDecoder* pointer = getClassPointer<VideoDecoder>(env, object);
+    return pointer->isAudioOutputEnded();
+*/
+
 public static native void setDebug(boolean enableDebug);/*
 	debug(enableDebug);
 */
