@@ -279,7 +279,7 @@ public class VideoPlayerDesktop extends AbstractVideoPlayer {
 			}
 
 			// 音频就绪 → 启动音频时钟
-			if (!paused && audioReady && !audioStarted && audio != null) {
+			if (!paused && audioReady && !audioStarted) {
 				startAudioClock();
 			}
 
@@ -327,17 +327,24 @@ public class VideoPlayerDesktop extends AbstractVideoPlayer {
 		if (useAudioClock && audio != null) {
 			float pos = audio.getPosition();
 			long now = System.nanoTime();
+			long elapsed = now - lastAudioProgressNanos;
 
-			boolean ended   = !paused && !audio.isPlaying();
+			// seek 失败保护：pos 明显小于上次位置 → 重新 seek 回去
+			if (pos < lastAudioPosition - 0.1f) {
+				float reSeek = lastAudioPosition;
+				audio.setPosition(reSeek);
+				lastAudioProgressNanos = now;
+				return;   // 这帧放弃更新 targetPosition，下帧再看
+			}
+
+			boolean ended   = !paused && !audio.isPlaying() && elapsed > AUDIO_STALL_THRESHOLD_NANOS;
 			boolean stalled = !paused && audio.isPlaying()
 					&& pos <= lastAudioPosition
-					&& (now - lastAudioProgressNanos) > AUDIO_STALL_THRESHOLD_NANOS;
+					&& elapsed > AUDIO_STALL_THRESHOLD_NANOS;
 
 			if (ended || stalled) {
-				// 音频比视频短（或 native 侧音轨已 EOF）→ 切回 dt 时钟
 				Log.debug("[arc-video] Audio clock ended early; switching to wall clock.");
 				useAudioClock = false;
-				// 故意 fall through 到 dt 累加，保证 targetPosition 继续前进
 			} else {
 				targetPosition = pos;
 				if (pos > lastAudioPosition) {
@@ -348,7 +355,6 @@ public class VideoPlayerDesktop extends AbstractVideoPlayer {
 			}
 		}
 
-		// 视频时钟（deltaTime 累加，与原实现一致）
 		float delta = Core.graphics.getDeltaTime();
 		if (delta < 0.25f) {
 			targetPosition += delta;
@@ -362,13 +368,17 @@ public class VideoPlayerDesktop extends AbstractVideoPlayer {
 			if (p == null) return;
 			audio = p;
 			pendingAudio = null;
+			audio.setVolume(userVolume);   // ← 补这行
 		}
 
 		float resumeAt = targetPosition;
 		audio.play();
 		if (resumeAt > 0.02f) audio.setPosition(resumeAt);
 
-		lastAudioPosition = audio.getPosition();
+		// 用 resumeAt 初始化，而不是 getPosition()。
+		// 原因：SoLoud play() 后立即 getPosition() 可能返回 0（voice 尚未真正启动），
+		// 导致下一帧 advanceClock() 把 targetPosition 覆盖成 0，视频瞬间倒退。
+		lastAudioPosition = resumeAt;
 		lastAudioProgressNanos = System.nanoTime();
 		audioStarted = true;
 		useAudioClock = true;
