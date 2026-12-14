@@ -29,6 +29,13 @@ static int readFunction(void* opaque, uint8_t* buffer, int bufferSize)
     return decoder->getFillBufferFunc()(decoder->getCustomFuncData(), buffer, bufferSize);
 }
 
+static int64_t seekFunction(void* opaque, int64_t offset, int whence) {
+    VideoDecoder* decoder = (VideoDecoder*) opaque;
+    SeekFunc seek = decoder->getSeekFunc();
+    if (seek == nullptr) return -1;
+    return seek(decoder->getCustomFuncData(), offset, whence);
+}
+
 VideoDecoder::VideoDecoder() : decodeCondvar(decodeMutex) {
     fileLoaded = false;
     videoOutputEnded = false;
@@ -58,6 +65,7 @@ VideoDecoder::VideoDecoder() : decodeCondvar(decodeMutex) {
 
     customFuncData = nullptr;
     fillBufferFunc = nullptr;
+    seekFunc = nullptr;          // 新增
     cleanupFunc = nullptr;
 
     timestampOffset = 0;
@@ -127,29 +135,47 @@ void VideoDecoder::loadFile(char* filename, VideoBufferInfo *bufferInfo) {
     loadContainer(bufferInfo);
 }
 
-void VideoDecoder::loadStream(FillFileBufferFunc fillFunc, void* funcData, CleanupFunc cleanFunc, VideoBufferInfo* bufferInfo) {
-    if(fileLoaded) {
+void VideoDecoder::loadStream(FillFileBufferFunc fillFunc,
+                              SeekFunc seekFunc,
+                              void* funcData,
+                              CleanupFunc cleanFunc,
+                              VideoBufferInfo* bufferInfo) {
+    if (fileLoaded) {
         logError("[VideoPlayer::loadFile] Tried to load a new file. Ignoring...\n");
         return;
     }
-
-    if(fillFunc == NULL) {
+    if (fillFunc == NULL) {
         logError("[VideoPlayer::loadFile] Invalid arguments supplied!\n");
         throw std::invalid_argument("FillFileBufferFunc should be a valid function");
     }
 
     fillBufferFunc = fillFunc;
+    this->seekFunc = seekFunc;          // 新增：保存 seek 回调
     customFuncData = funcData;
-    cleanupFunc = cleanFunc;
+    cleanupFunc     = cleanFunc;
 
-    uint8_t *avioBuffer = (uint8_t *)av_malloc(CUSTOMIO_BUFFER_SIZE);
-    avioContext = avio_alloc_context(avioBuffer, CUSTOMIO_BUFFER_SIZE, 0, (void*)this, &readFunction, NULL, NULL);
+    uint8_t* avioBuffer = (uint8_t*)av_malloc(CUSTOMIO_BUFFER_SIZE);
+
+    // 关键 1：把 seek 回调传给 avio_alloc_context
+    // 如果 seekFunc 为 NULL，就传 NULL，让 ffmpeg 退化为顺序读取模式
+    avioContext = avio_alloc_context(
+        avioBuffer,
+        CUSTOMIO_BUFFER_SIZE,
+        0,                  // write_flag
+        (void*)this,
+        &readFunction,
+        NULL,               // 无写支持
+        seekFunc ? &seekFunction : NULL
+    );
 
     formatContext = avformat_alloc_context();
     formatContext->pb = avioContext;
 
+    // 关键 2：明确告诉 ffmpeg 这是自定义 I/O，不要自己打开文件 / 尝试内置 seek
+    formatContext->flags |= AVFMT_FLAG_CUSTOM_IO;
+
     int err = avformat_open_input(&formatContext, "<stream>", NULL, NULL);
-    if(err < 0) {
+    if (err < 0) {
         char error[1024];
         av_strerror(err, error, 1024);
         logError("[VideoPlayer::loadFile] Error opening file: %s\n", error);

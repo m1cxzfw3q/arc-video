@@ -3,9 +3,9 @@ package arc.video;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
-import java.nio.channels.Channels;
-import java.nio.channels.ReadableByteChannel;
+import java.nio.channels.FileChannel;
 
 import arc.Core;
 import arc.audio.Music;
@@ -46,9 +46,6 @@ public class VideoPlayerDesktop extends AbstractVideoPlayer {
 	CompletionListener completionListener;
 	Fi currentFile;
 
-	InputStream inputStream;
-	ReadableByteChannel fileChannel;
-
 	boolean playing = false;
 
 	// === 异步音频预解码 ===
@@ -70,6 +67,17 @@ public class VideoPlayerDesktop extends AbstractVideoPlayer {
 	private static boolean cacheSwept = false;
 	/** worker 里创建好、等待主线程认领的 Music 实例。 */
 	private volatile Music pendingAudio;
+
+	private RandomAccessFile randomAccessFile;   // 优先使用（支持 seek）
+	private FileChannel fileChannel;             // 真实 FileChannel 才能 seek
+	private InputStream inputStream;             // 仅降级路径使用（无 seek）
+
+	// ffmpeg 的 whence 常量（与 C 侧定义一致）
+	private static final int SEEK_SET      = 0;
+	private static final int SEEK_CUR      = 1;
+	private static final int SEEK_END      = 2;
+	private static final int AVSEEK_SIZE   = 0x10000;
+	private static final int AVSEEK_FORCE  = 0x20000;
 
 	public VideoPlayerDesktop() {
 	}
@@ -147,14 +155,34 @@ public class VideoPlayerDesktop extends AbstractVideoPlayer {
 		VideoDecoder.setDebug(false);
 
 		currentFile = file;
-		inputStream = file.read();
-		fileChannel = Channels.newChannel(inputStream);
+
+		// 优先走 RandomAccessFile —— 只有它的 FileChannel 才支持 position()/size()/seek
+		try {
+			java.io.File underlying = file.file();
+			if (underlying == null || !underlying.exists()) {
+				Fi tmp = Core.files.cache("arc-video-src-" + file.name());
+				if (!tmp.exists() || tmp.length() != file.length()) {
+					file.copyTo(tmp);
+				}
+				underlying = tmp.file();
+			}
+			randomAccessFile = new RandomAccessFile(underlying, "r");
+			fileChannel = randomAccessFile.getChannel();
+		} catch (IOException e) {
+			Log.err("[arc-video] Error opening video file", e);
+			return false;
+		}
 		isFirstFrame = true;
 		decoder = new VideoDecoder();
 
 		VideoDecoderBuffers buffers;
 		try {
-			buffers = decoder.loadStream(this::readFileContents);
+			buffers = decoder.loadStream(new VideoDecoder.VideoFileReader() {
+				@Override
+				public int fillBuffer(ByteBuffer buffer) { return readFileContents(buffer); }
+				@Override
+				public long seek(long offset, int whence) { return seekFileContents(offset, whence); }
+			});
 			if (buffers == null) return false;
 
 			if (buffers.getAudioBuffer() != null) {
@@ -257,9 +285,51 @@ public class VideoPlayerDesktop extends AbstractVideoPlayer {
 	private int readFileContents (ByteBuffer buffer) {
 		try {
 			buffer.rewind();
-			return fileChannel.read(buffer);
+			return fileChannel != null
+					? fileChannel.read(buffer)
+					: inputStream.read(buffer.array(), 0, buffer.capacity()); // 降级分支
 		} catch (IOException e) {
 			throw new RuntimeException(e);
+		}
+	}
+
+	/** 供 JNI 调用的 ffmpeg 风格 seek。
+	 *  @param offset 相对 whence 的偏移量
+	 *  @param whence SEEK_SET/CUR/END，可叠加 AVSEEK_FORCE；或 AVSEEK_SIZE
+	 *  @return 新的绝对位置（字节），或 -1 表示失败 / 不支持 */
+	private long seekFileContents (long offset, int whence) {
+		if (fileChannel == null) return -1;   // 降级模式不支持 seek
+
+		try {
+			// AVSEEK_FORCE 位只是语义标记，不需要特殊处理，清掉即可
+			int base = whence & ~AVSEEK_FORCE;
+
+			if (base == AVSEEK_SIZE) {
+				return fileChannel.size();
+			}
+
+			long pos;
+			switch (base) {
+				case SEEK_SET:
+					pos = offset;
+					break;
+				case SEEK_CUR:
+					pos = fileChannel.position() + offset;
+					break;
+				case SEEK_END:
+					pos = fileChannel.size() + offset;
+					break;
+				default:
+					Log.warn("[arc-video] Unsupported whence: 0x" + Integer.toHexString(whence));
+					return -1;
+			}
+
+			if (pos < 0) return -1;                 // seek 到负地址：非法
+			fileChannel.position(pos);
+			return pos;
+		} catch (IOException e) {
+			Log.err("[arc-video] Seek failed", e);
+			return -1;
 		}
 	}
 
@@ -431,6 +501,12 @@ public class VideoPlayerDesktop extends AbstractVideoPlayer {
 		if (audio != null) { audio.stop(); audio.dispose(); audio = null; }
 		if (pendingAudio != null) { pendingAudio.dispose(); pendingAudio = null; }
 		if (decoder != null) { decoder.dispose(); decoder = null; }
+		if (randomAccessFile != null) {
+			try { randomAccessFile.close(); } catch (IOException e) { Log.err(e); }
+			randomAccessFile = null;
+		}
+		fileChannel = null;   // FileChannel 随 RAF.close() 一起关
+
 		if (inputStream != null) {
 			try { inputStream.close(); } catch (IOException e) { Log.err(e); }
 			inputStream = null;

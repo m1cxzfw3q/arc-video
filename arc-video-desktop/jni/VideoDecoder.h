@@ -58,6 +58,8 @@ struct VideoBufferInfo {
  *  the buffer's size. The function needs to return the amount of data that is filled into the buffer.
  */
 typedef int (*FillFileBufferFunc)(void*, uint8_t*, int);
+/** Seek 回调：语义与 ffmpeg 的 seek 一致，返回新位置（字节），-1 表示失败。 */
+typedef int64_t (*SeekFunc)(void*, int64_t, int);
 typedef void (*CleanupFunc)(void*);
 
 /**
@@ -84,6 +86,7 @@ public:
      */
     void loadFile(char* filename, VideoBufferInfo* bufferInfo);
 
+    // 签名改动：多了 seekFunc 参数
     /**
      * @brief loadFile This function starts loading video from the given stream, and creates the video and audio buffers.
      * @param fillFunc The function to call to fill the I/O buffers
@@ -92,7 +95,7 @@ public:
      * @param bufferInfo A reference to a VideoBufferInfo, which will then be filled with the buffer addresses.
      * @return The size of the buffer
      */
-    void loadStream(FillFileBufferFunc fillFunc, void* funcData, CleanupFunc cleanFunc, VideoBufferInfo* bufferInfo);
+        void loadStream(FillFileBufferFunc fillFunc,SeekFunc seekFunc,void* funcData,CleanupFunc cleanFunc,VideoBufferInfo* bufferInfo);
 
     /**
      * @brief fillBufferWithNextFrame This function will fill the buffers with the data of the next available frame
@@ -151,6 +154,7 @@ private:
     // Custom / Streaming I/O
     void* customFuncData;
     FillFileBufferFunc fillBufferFunc;
+    SeekFunc seekFunc;          // 新增
     CleanupFunc cleanupFunc;
     AVIOContext* avioContext;
 

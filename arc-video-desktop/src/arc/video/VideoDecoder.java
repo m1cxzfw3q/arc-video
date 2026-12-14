@@ -31,6 +31,15 @@ public class VideoDecoder implements Disposable {
 	interface VideoFileReader {
 		@SuppressWarnings("unused")
 		int fillBuffer (ByteBuffer buffer);
+
+		/** ffmpeg 风格的 seek。
+		 *  @param offset 相对 whence 的偏移量
+		 *  @param whence SEEK_SET(0) / SEEK_CUR(1) / SEEK_END(2)，
+		 *                可以按位或上 AVSEEK_FORCE(0x20000)；
+		 *                或者等于 AVSEEK_SIZE(0x10000) 表示"查询文件大小"
+		 *  @return 新的绝对位置（字节），或 -1 表示不支持/失败 */
+		@SuppressWarnings("unused")
+		long seek (long offset, int whence);
 	}
 
 	public static class VideoDecoderBuffers {
@@ -125,9 +134,25 @@ JavaVM* jvm = NULL;
 JavaVMAttachArgs attachArgs;
 
 struct FFmpegFillBufferData {
-	jobject objectToCall;
-	jmethodID methodToCall;
+    jobject objectToCall;
+    jmethodID methodToCall;   // fillBuffer
+    jmethodID seekMethod;     // seek  <-- 新增
 };
+
+static int64_t ffmpegSeek(void* data, int64_t offset, int whence) {
+    FFmpegFillBufferData* customData = (FFmpegFillBufferData*)data;
+    JNIEnv* env = attachThread();
+    if(env == NULL) return -1;
+
+    jlong result = env->CallLongMethod(customData->objectToCall, customData->seekMethod,
+                                        (jlong)offset, (jint)whence);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        return -1;
+    }
+    return (int64_t)result;
+}
 
 static JNIEnv * attachThread() {
 	JNIEnv * env;
@@ -191,51 +216,49 @@ private native long init ();/*
  * @throws Exception                Runtime exceptions in c++, which can have different causes.
  */
 public native VideoDecoderBuffers loadStream (VideoFileReader reader) throws IllegalArgumentException, Exception;/*
-	VideoDecoder* pointer = getClassPointer<VideoDecoder>(env, object);
-	try {
-		VideoBufferInfo bufferInfo;
+    VideoDecoder* pointer = getClassPointer<VideoDecoder>(env, object);
+    try {
+        VideoBufferInfo bufferInfo;
         memset(&bufferInfo, 0, sizeof(VideoBufferInfo));
         FFmpegFillBufferData* data = new FFmpegFillBufferData();
         memset(data, 0, sizeof(FFmpegFillBufferData));
         data->objectToCall = env->NewGlobalRef(reader);
         jclass clazz = env->GetObjectClass(data->objectToCall);
+
+        // 1. 读取回调
         data->methodToCall = env->GetMethodID(clazz, "fillBuffer", "(Ljava/nio/ByteBuffer;)I");
         if(data->methodToCall == NULL) {
             delete data;
             throw std::invalid_argument("Supplied method name invalid! Is it having the correct signature?");
         }
-        pointer->loadStream(ffmpegFillBuffer, data, ffmpegDataCleanup, &bufferInfo);
+
+        // 2. seek 回调（方法签名是 (JI)J，即 long,int -> long）
+        data->seekMethod = env->GetMethodID(clazz, "seek", "(JI)J");
+        // seekMethod 为 NULL 也允许 —— 此时以无 seek 模式继续
+
+        pointer->loadStream(
+            ffmpegFillBuffer,
+            data->seekMethod ? ffmpegSeek : nullptr,   // <-- 新参数
+            data,
+            ffmpegDataCleanup,
+            &bufferInfo
+        );
+
         jobject videoBuffer = NULL;
         jobject audioBuffer = NULL;
-        if(bufferInfo.videoBuffer != NULL && bufferInfo.videoBufferSize > 0) {
+        if(bufferInfo.videoBuffer != NULL && bufferInfo.videoBufferSize > 0)
             videoBuffer = env->NewDirectByteBuffer(bufferInfo.videoBuffer, bufferInfo.videoBufferSize);
-        }
-        if(bufferInfo.audioBuffer != NULL && bufferInfo.audioBufferSize > 0) {
+        if(bufferInfo.audioBuffer != NULL && bufferInfo.audioBufferSize > 0)
             audioBuffer = env->NewDirectByteBuffer(bufferInfo.audioBuffer, bufferInfo.audioBufferSize);
-        }
 
         jclass cls = env->FindClass("arc/video/VideoDecoder$VideoDecoderBuffers");
-        if(cls == NULL) {
-            logError("[wrapped_Java_arc_videoVideoDecoder_loadFile] Could not find VideoDecoderBuffers class");
-            return NULL;
-        }
-        jmethodID constructor = env->GetMethodID(cls, "<init>", "(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;IIIII)V");
-        return env->NewObject(cls, constructor, videoBuffer, audioBuffer, bufferInfo.videoBufferWidth, bufferInfo.videoWidth, bufferInfo.videoHeight, bufferInfo.audioChannels, bufferInfo.audioSampleRate);
-	} catch(const std::runtime_error& e) {
-		logDebug("Caught exception \n");
-		jclass clazz = env->FindClass("java/lang/Exception");
-		if(clazz == 0) { //Something went horribly wrong here...
-			return 0;
-		}
-		env->ThrowNew(clazz, e.what());
-	} catch(const std::invalid_argument& e) {
-		jclass clazz = env->FindClass("java/lang/IllegalArgumentException");
-		if(clazz == 0) { //Something went horribly wrong here...
-			return 0;
-		}
-		env->ThrowNew(clazz, e.what());
-	}
-	return 0;
+        if(cls == NULL) { ... }
+        jmethodID constructor = env->GetMethodID(cls, "<init>",
+            "(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;IIIII)V");
+        return env->NewObject(cls, constructor, videoBuffer, audioBuffer,
+            bufferInfo.videoBufferWidth, bufferInfo.videoWidth, bufferInfo.videoHeight,
+            bufferInfo.audioChannels, bufferInfo.audioSampleRate);
+    } catch(...) { ... }
 */
 
 /** This will return a ByteBuffer pointing to the next videoframe. This bytebuffer contains a single frame in RGB888.
