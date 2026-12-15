@@ -253,13 +253,30 @@ public native VideoDecoderBuffers loadStream (VideoFileReader reader)
             audioBuffer = env->NewDirectByteBuffer(bufferInfo.audioBuffer, bufferInfo.audioBufferSize);
 
         jclass cls = env->FindClass("arc/video/VideoDecoder$VideoDecoderBuffers");
-        if(cls == NULL) { ... }
+        if(cls == NULL) {
+            logError("[wrapped_Java_arc_videoVideoDecoder_loadFile] Could not find VideoDecoderBuffers class");
+            return NULL;
+        }
         jmethodID constructor = env->GetMethodID(cls, "<init>",
             "(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;IIIII)V");
         return env->NewObject(cls, constructor, videoBuffer, audioBuffer,
             bufferInfo.videoBufferWidth, bufferInfo.videoWidth, bufferInfo.videoHeight,
             bufferInfo.audioChannels, bufferInfo.audioSampleRate);
-    } catch(...) { ... }
+    } catch(const std::runtime_error& e) {
+		logDebug("Caught exception \n");
+		jclass clazz = env->FindClass("java/lang/Exception");
+		if(clazz == 0) { //Something went horribly wrong here...
+			return 0;
+		}
+		env->ThrowNew(clazz, e.what());
+	} catch(const std::invalid_argument& e) {
+		jclass clazz = env->FindClass("java/lang/IllegalArgumentException");
+		if(clazz == 0) { //Something went horribly wrong here...
+			return 0;
+		}
+		env->ThrowNew(clazz, e.what());
+	}
+	return 0;
 */
 
 /** This will return a ByteBuffer pointing to the next videoframe. This bytebuffer contains a single frame in RGB888.
