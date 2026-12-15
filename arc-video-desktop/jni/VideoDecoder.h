@@ -122,6 +122,7 @@ public:
 
     void *getCustomFuncData() const { return customFuncData; }
     FillFileBufferFunc getFillBufferFunc() const { return fillBufferFunc; }
+    SeekFunc getSeekFunc() const { return seekFunc; }
 
     /**
      * @brief isBuffered Returns whether the frame buffer is full
