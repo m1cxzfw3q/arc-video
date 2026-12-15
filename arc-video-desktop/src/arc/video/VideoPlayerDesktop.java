@@ -297,41 +297,38 @@ public class VideoPlayerDesktop extends AbstractVideoPlayer {
 	 *  @param offset 相对 whence 的偏移量
 	 *  @param whence SEEK_SET/CUR/END，可叠加 AVSEEK_FORCE；或 AVSEEK_SIZE
 	 *  @return 新的绝对位置（字节），或 -1 表示失败 / 不支持 */
-	private long seekFileContents (long offset, int whence) {
-		if (fileChannel == null) return -1;   // 降级模式不支持 seek
+    private long seekFileContents (long offset, int whence) {
+        if (fileChannel == null) return -1;
 
-		try {
-			// AVSEEK_FORCE 位只是语义标记，不需要特殊处理，清掉即可
-			int base = whence & ~AVSEEK_FORCE;
+        try {
+            int base = whence & ~0x20000;   // 清掉 AVSEEK_FORCE
+            if (base == 0x10000) {          // AVSEEK_SIZE
+                return fileChannel.size();
+            }
 
-			if (base == AVSEEK_SIZE) {
-				return fileChannel.size();
-			}
+            long pos;
+            switch (base) {
+                case 0:  // SEEK_SET
+                    pos = offset;
+                    break;
+                case 1:  // SEEK_CUR
+                    pos = fileChannel.position() + offset;
+                    break;
+                case 2:  // SEEK_END
+                    pos = fileChannel.size() + offset;
+                    break;
+                default:
+                    return -1;
+            }
 
-			long pos;
-			switch (base) {
-				case SEEK_SET:
-					pos = offset;
-					break;
-				case SEEK_CUR:
-					pos = fileChannel.position() + offset;
-					break;
-				case SEEK_END:
-					pos = fileChannel.size() + offset;
-					break;
-				default:
-					Log.warn("[arc-video] Unsupported whence: 0x" + Integer.toHexString(whence));
-					return -1;
-			}
-
-			if (pos < 0) return -1;                 // seek 到负地址：非法
-			fileChannel.position(pos);
-			return pos;
-		} catch (IOException e) {
-			Log.err("[arc-video] Seek failed", e);
-			return -1;
-		}
-	}
+            if (pos < 0) return -1;
+            fileChannel.position(pos);
+            return fileChannel.position();   // 返回实际位置
+        } catch (IOException e) {
+            Log.err("[arc-video] Seek failed", e);
+            return -1;
+        }
+    }
 
 	@Override
 	public boolean update () {

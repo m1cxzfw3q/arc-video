@@ -32,12 +32,7 @@ public class VideoDecoder implements Disposable {
 		@SuppressWarnings("unused")
 		int fillBuffer (ByteBuffer buffer);
 
-		/** ffmpeg 风格的 seek。
-		 *  @param offset 相对 whence 的偏移量
-		 *  @param whence SEEK_SET(0) / SEEK_CUR(1) / SEEK_END(2)，
-		 *                可以按位或上 AVSEEK_FORCE(0x20000)；
-		 *                或者等于 AVSEEK_SIZE(0x10000) 表示"查询文件大小"
-		 *  @return 新的绝对位置（字节），或 -1 表示不支持/失败 */
+		/** ffmpeg 风格 seek，供 native 侧通过 JNI 回调。 */
 		@SuppressWarnings("unused")
 		long seek (long offset, int whence);
 	}
@@ -136,23 +131,8 @@ JavaVMAttachArgs attachArgs;
 struct FFmpegFillBufferData {
     jobject objectToCall;
     jmethodID methodToCall;   // fillBuffer
-    jmethodID seekMethod;     // seek  <-- 新增
+    jmethodID seekMethod;     // seek    <-- 新增
 };
-
-static int64_t ffmpegSeek(void* data, int64_t offset, int whence) {
-    FFmpegFillBufferData* customData = (FFmpegFillBufferData*)data;
-    JNIEnv* env = attachThread();
-    if(env == NULL) return -1;
-
-    jlong result = env->CallLongMethod(customData->objectToCall, customData->seekMethod,
-                                        (jlong)offset, (jint)whence);
-    if (env->ExceptionCheck()) {
-        env->ExceptionDescribe();
-        env->ExceptionClear();
-        return -1;
-    }
-    return (int64_t)result;
-}
 
 static JNIEnv * attachThread() {
 	JNIEnv * env;
@@ -179,17 +159,34 @@ static int ffmpegFillBuffer(void* data, u_int8_t* buffer, int bufferSize) {
 	}
 	if(bytes != bufferSize)
 		logDebug("[VideoPlayer::fillBuffer] AVIO buffer not filled (%d/%d bytes).\n", bytes, bufferSize);
-		return bytes;
-	}
+	return bytes;
+}
 
-	static void ffmpegDataCleanup(void* data) {
-		FFmpegFillBufferData* customData = (FFmpegFillBufferData*)data;
-		JNIEnv * env = attachThread();
-		if(env == NULL) return;
-		env->DeleteGlobalRef(customData->objectToCall);
-		jvm->DetachCurrentThread();
-		memset(customData, 0, sizeof(FFmpegFillBufferData));
-	}
+// 新增：seek 回调的 JNI 胶水
+static int64_t ffmpegSeek(void* data, int64_t offset, int whence) {
+    FFmpegFillBufferData* customData = (FFmpegFillBufferData*)data;
+    JNIEnv * env = attachThread();
+    if(env == NULL) return -1;
+
+    jlong result = env->CallLongMethod(customData->objectToCall,
+                                       customData->seekMethod,
+                                       (jlong)offset, (jint)whence);
+    if (env->ExceptionCheck()) {
+        env->ExceptionDescribe();
+        env->ExceptionClear();
+        return -1;
+    }
+    return (int64_t)result;
+}
+
+static void ffmpegDataCleanup(void* data) {
+	FFmpegFillBufferData* customData = (FFmpegFillBufferData*)data;
+	JNIEnv * env = attachThread();
+	if(env == NULL) return;
+	env->DeleteGlobalRef(customData->objectToCall);
+	jvm->DetachCurrentThread();
+	memset(customData, 0, sizeof(FFmpegFillBufferData));
+}
 */
 
 /** Creates an instance on the native side.
@@ -215,7 +212,8 @@ private native long init ();/*
  * @throws IllegalArgumentException When the filename is invalid.
  * @throws Exception                Runtime exceptions in c++, which can have different causes.
  */
-public native VideoDecoderBuffers loadStream (VideoFileReader reader) throws IllegalArgumentException, Exception;/*
+public native VideoDecoderBuffers loadStream (VideoFileReader reader)
+		throws IllegalArgumentException, Exception;/*
     VideoDecoder* pointer = getClassPointer<VideoDecoder>(env, object);
     try {
         VideoBufferInfo bufferInfo;
@@ -225,20 +223,23 @@ public native VideoDecoderBuffers loadStream (VideoFileReader reader) throws Ill
         data->objectToCall = env->NewGlobalRef(reader);
         jclass clazz = env->GetObjectClass(data->objectToCall);
 
-        // 1. 读取回调
+        // 1. 获取 fillBuffer 方法 ID（现有逻辑）
         data->methodToCall = env->GetMethodID(clazz, "fillBuffer", "(Ljava/nio/ByteBuffer;)I");
         if(data->methodToCall == NULL) {
             delete data;
             throw std::invalid_argument("Supplied method name invalid! Is it having the correct signature?");
         }
 
-        // 2. seek 回调（方法签名是 (JI)J，即 long,int -> long）
+        // 2. 获取 seek 方法 ID（新增）
+        //    签名 (JI)J: 参数 long offset (J), int whence (I); 返回 long (J)
         data->seekMethod = env->GetMethodID(clazz, "seek", "(JI)J");
-        // seekMethod 为 NULL 也允许 —— 此时以无 seek 模式继续
+        // 注意：seekMethod 可能为 NULL（如果实现类没有实现 seek），
+        // 此时 loadStream 以“无 seek 模式”继续，不影响 fillBuffer。
 
+        // 3. 调用 C++ 侧 loadStream，传入 seek 回调（可能为 nullptr）
         pointer->loadStream(
             ffmpegFillBuffer,
-            data->seekMethod ? ffmpegSeek : nullptr,   // <-- 新参数
+            data->seekMethod ? ffmpegSeek : nullptr,
             data,
             ffmpegDataCleanup,
             &bufferInfo

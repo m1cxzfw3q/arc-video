@@ -150,29 +150,22 @@ void VideoDecoder::loadStream(FillFileBufferFunc fillFunc,
     }
 
     fillBufferFunc = fillFunc;
-    this->seekFunc = seekFunc;          // 新增：保存 seek 回调
+    this->seekFunc = seekFunc;
     customFuncData = funcData;
-    cleanupFunc     = cleanFunc;
+    cleanupFunc = cleanFunc;
 
     uint8_t* avioBuffer = (uint8_t*)av_malloc(CUSTOMIO_BUFFER_SIZE);
-
-    // 关键 1：把 seek 回调传给 avio_alloc_context
-    // 如果 seekFunc 为 NULL，就传 NULL，让 ffmpeg 退化为顺序读取模式
     avioContext = avio_alloc_context(
-        avioBuffer,
-        CUSTOMIO_BUFFER_SIZE,
-        0,                  // write_flag
+        avioBuffer, CUSTOMIO_BUFFER_SIZE, 0,
         (void*)this,
         &readFunction,
-        NULL,               // 无写支持
-        seekFunc ? &seekFunction : NULL
+        NULL,
+        seekFunc ? &seekFunction : NULL   // ← 关键：把 seek 回调传给 ffmpeg
     );
 
     formatContext = avformat_alloc_context();
     formatContext->pb = avioContext;
-
-    // 关键 2：明确告诉 ffmpeg 这是自定义 I/O，不要自己打开文件 / 尝试内置 seek
-    formatContext->flags |= AVFMT_FLAG_CUSTOM_IO;
+    formatContext->flags |= AVFMT_FLAG_CUSTOM_IO;  // ← 关键：自定义 I/O 标志
 
     int err = avformat_open_input(&formatContext, "<stream>", NULL, NULL);
     if (err < 0) {
