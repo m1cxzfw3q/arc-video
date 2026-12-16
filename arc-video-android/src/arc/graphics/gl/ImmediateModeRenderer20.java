@@ -42,6 +42,9 @@ public class ImmediateModeRenderer20 implements ImmediateModeRenderer {
 	private final Mat projModelView = new Mat();
 	private final float[] vertices;
 	private final String[] shaderUniformNames;
+	private final int colorOffset;
+	private final int normalOffset;
+	private final int texCoordOffset;
 
 	public ImmediateModeRenderer20 (boolean hasNormals, boolean hasColors, int numTexCoords) {
 		this(5000, hasNormals, hasColors, numTexCoords, createDefaultShader(hasNormals, hasColors, numTexCoords));
@@ -60,6 +63,13 @@ public class ImmediateModeRenderer20 implements ImmediateModeRenderer {
 
 		VertexAttribute[] attribs = buildVertexAttributes(hasNormals, hasColors, numTexCoords);
 		mesh = new Mesh(false, maxVertices, 0, attribs);
+
+		int offset = 3;                 // position 占 3 floats
+		normalOffset = hasNormals ? offset : -1;
+		if (hasNormals) offset += 3;
+		colorOffset = hasColors ? offset : -1;
+		if (hasColors) offset += 1;     // packed color 占 1 float
+		texCoordOffset = numTexCoords > 0 ? offset : -1;
 
 		vertices = new float[maxVertices * (mesh.vertexSize / 4)];
 		vertexSize = mesh.vertexSize / 4;
@@ -100,29 +110,33 @@ public class ImmediateModeRenderer20 implements ImmediateModeRenderer {
 	}
 
 	public void color (Color color) {
-		vertices[vertexIdx] = color.toFloatBits();
+		if (colorOffset >= 0) vertices[vertexIdx + colorOffset] = color.toFloatBits();
 	}
 
 	public void color (float r, float g, float b, float a) {
-		vertices[vertexIdx] = Color.toFloatBits(r, g, b, a);
+		if (colorOffset >= 0) vertices[vertexIdx + colorOffset] = Color.toFloatBits(r, g, b, a);
 	}
 
 	public void color (float colorBits) {
-		vertices[vertexIdx] = colorBits;
-	}
-
-	public void texCoord (float u, float v) {
-		final int idx = vertexIdx;
-		vertices[idx + numSetTexCoords] = u;
-		vertices[idx + numSetTexCoords + 1] = v;
-		numSetTexCoords += 2;
+		if (colorOffset >= 0) vertices[vertexIdx + colorOffset] = colorBits;
 	}
 
 	public void normal (float x, float y, float z) {
-		final int idx = vertexIdx;
-		vertices[idx] = x;
-		vertices[idx + 1] = y;
-		vertices[idx + 2] = z;
+		if (normalOffset >= 0) {
+			int idx = vertexIdx + normalOffset;
+			vertices[idx]     = x;
+			vertices[idx + 1] = y;
+			vertices[idx + 2] = z;
+		}
+	}
+
+	public void texCoord (float u, float v) {
+		if (texCoordOffset >= 0) {
+			int idx = vertexIdx + texCoordOffset + numSetTexCoords;
+			vertices[idx]     = u;
+			vertices[idx + 1] = v;
+			numSetTexCoords += 2;
+		}
 	}
 
 	public void vertex (float x, float y, float z) {
@@ -169,7 +183,12 @@ public class ImmediateModeRenderer20 implements ImmediateModeRenderer {
 	}
 
 	static private String createVertexShader (boolean hasNormals, boolean hasColors, int numTexCoords) {
-		StringBuilder shader = new StringBuilder("attribute vec4 " + Shader.positionAttribute + ";\n");
+		StringBuilder shader = new StringBuilder();
+		shader.append("#ifdef GL_ES\n");
+		shader.append("precision mediump float;\n");
+		shader.append("#endif\n");
+
+		shader.append("attribute vec4 " + Shader.positionAttribute + ";\n");
 		shader.append(hasNormals ? "attribute vec3 " + Shader.normalAttribute + ";\n" : "");
 		shader.append(hasColors ? "attribute vec4 " + Shader.colorAttribute + ";\n" : "");
 
