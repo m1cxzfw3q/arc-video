@@ -51,32 +51,56 @@ import java.nio.IntBuffer;
  *
  * @author Rob Bogie &lt;rob.bogie@codepoke.net&gt; */
 public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlayer, OnFrameAvailableListener {
-	//@off
-	static final String vertexShaderCode =
-            """
-            #define highp
+	// GLES 2.0 版本
+	static final String vertexShaderES2 =
+			"""
             attribute highp vec4 a_position;
             attribute highp vec2 a_texCoord0;
             uniform highp mat4 u_projModelView;
             varying highp vec2 v_texCoord0;
-            void main()
-            {
-              gl_Position = u_projModelView * a_position;
-              v_texCoord0 = a_texCoord0;
+            void main() {
+                gl_Position = u_projModelView * a_position;
+                v_texCoord0 = a_texCoord0;
             }
             """;
 
-	static final String fragmentShaderCode =
-            """
+	static final String fragmentShaderES2 =
+			"""
             #extension GL_OES_EGL_image_external : require
+            precision mediump float;
             uniform samplerExternalOES u_sampler0;
             varying highp vec2 v_texCoord0;
-            void main()
-            {
-              gl_FragColor = texture2D(u_sampler0, v_texCoord0);
+            void main() {
+                gl_FragColor = texture2D(u_sampler0, v_texCoord0);
             }
             """;
-	//@on
+
+	// GLES 3.0 版本
+	static final String vertexShaderES3 =
+			"""
+            #version 300 es
+            in highp vec4 a_position;
+            in highp vec2 a_texCoord0;
+            uniform highp mat4 u_projModelView;
+            out highp vec2 v_texCoord0;
+            void main() {
+                gl_Position = u_projModelView * a_position;
+                v_texCoord0 = a_texCoord0;
+            }
+            """;
+
+	static final String fragmentShaderES3 =
+			"""
+            #version 300 es
+            #extension GL_OES_EGL_image_external_essl3 : require
+            precision mediump float;
+            uniform samplerExternalOES u_sampler0;
+            in highp vec2 v_texCoord0;
+            out vec4 fragColor;
+            void main() {
+                fragColor = texture(u_sampler0, v_texCoord0);
+            }
+            """;
 
 	private void setupStep () {
 		if (stopped || setupRenderer()) return;
@@ -84,11 +108,10 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 	}
 
 	private boolean setupRenderer () {
-		if (surface != null) {
-			return true;
-		}
+		if (surface != null) return true;
 		if (renderer == null) {
-			shader = new Shader(vertexShaderCode, fragmentShaderCode);
+			boolean es3 = Core.gl30 != null;
+			shader = new Shader(es3 ? vertexShaderES3 : vertexShaderES2, es3 ? fragmentShaderES3 : fragmentShaderES2);
 			renderer = new ImmediateModeRenderer20(4, false, false, 1, shader);
 			transform = new Mat().setOrtho(0, 0, 1, 1);
 		} else if (initialized) {
