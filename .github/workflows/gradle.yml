@@ -153,4 +153,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: output-libs
-          path: '**/build/libs/'
+          path: |
+            **/build/libs/*.jar
