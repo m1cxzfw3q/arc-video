@@ -94,7 +94,6 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
             precision mediump float;
             uniform samplerExternalOES u_sampler0;
             in highp vec2 v_texCoord0;
-            out vec4 fragColor;
             void main() {
                 fragColor = texture(u_sampler0, v_texCoord0);
             }
