@@ -78,7 +78,6 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 	// GLES 3.0 版本
 	static final String vertexShaderES3 =
 			"""
-            #version 300 es
             in highp vec4 a_position;
             in highp vec2 a_texCoord0;
             uniform highp mat4 u_projModelView;
@@ -91,7 +90,6 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 
 	static final String fragmentShaderES3 =
 			"""
-            #version 300 es
             #extension GL_OES_EGL_image_external_essl3 : require
             precision mediump float;
             uniform samplerExternalOES u_sampler0;
