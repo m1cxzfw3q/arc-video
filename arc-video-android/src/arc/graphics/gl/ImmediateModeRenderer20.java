@@ -64,15 +64,21 @@ public class ImmediateModeRenderer20 implements ImmediateModeRenderer {
 		VertexAttribute[] attribs = buildVertexAttributes(hasNormals, hasColors, numTexCoords);
 		mesh = new Mesh(false, maxVertices, 0, attribs);
 
-		int offset = 3;                 // position 占 3 floats
-		normalOffset = hasNormals ? offset : -1;
-		if (hasNormals) offset += 3;
-		colorOffset = hasColors ? offset : -1;
-		if (hasColors) offset += 1;     // packed color 占 1 float
-		texCoordOffset = numTexCoords > 0 ? offset : -1;
-
 		vertices = new float[maxVertices * (mesh.vertexSize / 4)];
 		vertexSize = mesh.vertexSize / 4;
+
+		int offset = 3;                              // position 占 3 floats
+		normalOffset = hasNormals ? offset : -1;
+		if (hasNormals) offset += 3;                 // 只有 hasNormals 才推进
+		colorOffset = hasColors ? offset : -1;
+		if (hasColors) offset += 1;                  // 只有 hasColors 才推进
+		texCoordOffset = numTexCoords > 0 ? offset : -1;
+
+		System.out.println("[ImmediateModeRenderer20] maxVertices=" + maxVertices
+				+ " vertexSize=" + vertexSize
+				+ " vertices.len=" + vertices.length
+				+ " texCoordOffset=" + texCoordOffset
+				+ " hasNormals=" + hasNormals + " hasColors=" + hasColors + " numTexCoords=" + numTexCoords);
 
 		shaderUniformNames = new String[numTexCoords];
 		for (int i = 0; i < numTexCoords; i++) {
