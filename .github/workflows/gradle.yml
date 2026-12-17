@@ -151,7 +151,6 @@ jobs:
       - name: Collect files into a flat directory
         run: |
           mkdir -p flat_artifacts
-          # 找到所有目标文件，并复制到 flat_artifacts 根目录
           find arc-video/build/libs arc-video-desktop/build/libs arc-video-android/build/libs -type f -exec cp {} flat_artifacts/ \;
 
       - name: Upload all output libs
