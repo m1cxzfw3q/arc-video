@@ -74,12 +74,6 @@ public class ImmediateModeRenderer20 implements ImmediateModeRenderer {
 		if (hasColors) offset += 1;                  // 只有 hasColors 才推进
 		texCoordOffset = numTexCoords > 0 ? offset : -1;
 
-		System.out.println("[ImmediateModeRenderer20] maxVertices=" + maxVertices
-				+ " vertexSize=" + vertexSize
-				+ " vertices.len=" + vertices.length
-				+ " texCoordOffset=" + texCoordOffset
-				+ " hasNormals=" + hasNormals + " hasColors=" + hasColors + " numTexCoords=" + numTexCoords);
-
 		shaderUniformNames = new String[numTexCoords];
 		for (int i = 0; i < numTexCoords; i++) {
 			shaderUniformNames[i] = "u_sampler" + i;
@@ -139,6 +133,12 @@ public class ImmediateModeRenderer20 implements ImmediateModeRenderer {
 	public void texCoord (float u, float v) {
 		if (texCoordOffset >= 0) {
 			int idx = vertexIdx + texCoordOffset + numSetTexCoords;
+			if (idx + 1 >= vertices.length) {
+				throw new ArrayIndexOutOfBoundsException(
+						"idx=" + idx + " vertexIdx=" + vertexIdx + " texCoordOffset=" + texCoordOffset
+								+ " numSetTexCoords=" + numSetTexCoords + " vertexSize=" + vertexSize
+								+ " vertices.len=" + vertices.length + " numVertices=" + numVertices);
+			}
 			vertices[idx]     = u;
 			vertices[idx + 1] = v;
 			numSetTexCoords += 2;
