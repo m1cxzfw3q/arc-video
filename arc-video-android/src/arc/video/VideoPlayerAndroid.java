@@ -51,53 +51,30 @@ import java.nio.IntBuffer;
  *
  * @author Rob Bogie &lt;rob.bogie@codepoke.net&gt; */
 public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlayer, OnFrameAvailableListener {
-	// GLES 2.0 版本
-	static final String vertexShaderES2 =
-			"""
+	static final String vertexShader =
+            """
             attribute highp vec4 a_position;
             attribute highp vec2 a_texCoord0;
             uniform highp mat4 u_projModelView;
             varying highp vec2 v_texCoord0;
             void main() {
-                gl_Position = u_projModelView * a_position;
-                v_texCoord0 = a_texCoord0;
+              gl_Position = u_projModelView * a_position;
+              v_texCoord0 = a_texCoord0;
             }
             """;
 
-	static final String fragmentShaderES2 =
-			"""
-            #extension GL_OES_EGL_image_external : require
-            precision mediump float;
-            uniform samplerExternalOES u_sampler0;
-            varying highp vec2 v_texCoord0;
-            void main() {
-                gl_FragColor = texture2D(u_sampler0, v_texCoord0);
-            }
-            """;
+	static final String fragmentShader =
+			// 扩展名按上下文分支见下方
+			"#extension " + externalExtension() + " : require\n" +
+					"uniform samplerExternalOES u_sampler0;\n" +
+					"varying highp vec2 v_texCoord0;\n" +
+					"void main() {\n" +
+					"  gl_FragColor = texture2D(u_sampler0, v_texCoord0);\n" +
+					"}\n";
 
-	// GLES 3.0 版本
-	static final String vertexShaderES3 =
-			"""
-            in highp vec4 a_position;
-            in highp vec2 a_texCoord0;
-            uniform highp mat4 u_projModelView;
-            out highp vec2 v_texCoord0;
-            void main() {
-                gl_Position = u_projModelView * a_position;
-                v_texCoord0 = a_texCoord0;
-            }
-            """;
-
-	static final String fragmentShaderES3 =
-			"""
-            #extension GL_OES_EGL_image_external_essl3 : require
-            precision mediump float;
-            uniform samplerExternalOES u_sampler0;
-            in highp vec2 v_texCoord0;
-            void main() {
-                fragColor = texture(u_sampler0, v_texCoord0);
-            }
-            """;
+	private static String externalExtension() {
+		return Core.gl30 != null ? "GL_OES_EGL_image_external_essl3" : "GL_OES_EGL_image_external";
+	}
 
 	private void setupStep () {
 		if (stopped || setupRenderer()) return;
@@ -107,8 +84,7 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 	private boolean setupRenderer () {
 		if (surface != null) return true;
 		if (renderer == null) {
-			boolean es3 = Core.gl30 != null;
-			shader = new Shader(es3 ? vertexShaderES3 : vertexShaderES2, es3 ? fragmentShaderES3 : fragmentShaderES2);
+			shader = new Shader(vertexShader, fragmentShader);
 			renderer = new ImmediateModeRenderer20(4, false, false, 1, shader);
 			transform = new Mat().setOrtho(0, 0, 1, 1);
 		} else if (initialized) {
@@ -288,14 +264,6 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 		renderer.texCoord(1, 0); renderer.vertex(1, 0, 0);
 		renderer.texCoord(0, 1); renderer.vertex(0, 1, 0);
 		renderer.texCoord(1, 1); renderer.vertex(1, 1, 0);
-
-		int prog = Reflect.get(shader, "program");
-		Log.info("[arc] program=" + prog);
-		Log.info("[arc] u_projModelView=" + Core.gl.glGetUniformLocation(prog, "u_projModelView"));
-		Log.info("[arc] u_sampler0    =" + Core.gl.glGetUniformLocation(prog, "u_sampler0"));
-		Log.info("[arc] a_position      =" + Core.gl.glGetAttribLocation(prog, "a_position"));
-		Log.info("[arc] a_texcoord0     =" + Core.gl.glGetAttribLocation(prog, "a_texcoord0"));
-		Log.info("[arc] a_texCoord0     =" + Core.gl.glGetAttribLocation(prog, "a_texCoord0"));
 
 		renderer.end();
 		fbo.end();
