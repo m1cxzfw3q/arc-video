@@ -63,13 +63,60 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
             """;
 
 	static final String fragmentShader =
-			// 扩展名按上下文分支见下方
-			"#extension " + externalExtension() + " : require\n" +
-					"uniform samplerExternalOES u_sampler0;\n" +
-					"varying highp vec2 v_texCoord0;\n" +
-					"void main() {\n" +
-					"  gl_FragColor = texture2D(u_sampler0, v_texCoord0);\n" +
-					"}\n";
+            """
+            uniform samplerExternalOES u_sampler0;
+            varying highp vec2 v_texCoord0;
+            void main() {
+              gl_FragColor = texture2D(u_sampler0, v_texCoord0);
+            }
+            """;
+
+	static class OesShader extends Shader {
+		OesShader (String vertexShader, String fragmentShader) {
+			super(vertexShader, fragmentShader);
+		}
+
+		@Override
+		protected String preprocess (String source, boolean fragment) {
+			if (!fragment) {
+				// vertex 侧不需要 #extension，走 Arc 的默认逻辑
+				return super.preprocess(source, false);
+			}
+
+			// fragment：手动生成，严格按 GLSL 规范排列 #version → #extension → out → precision
+			if (Core.gl30 != null) {
+				String outDecl = Core.app.isMobile() ? "out lowp vec4 fragColor;\n" : "out vec4 fragColor;\n";
+				return "#version 300 es\n"
+						+ "#extension GL_OES_EGL_image_external_essl3 : require\n"
+						+ outDecl
+						+ "#ifdef GL_ES\n"
+						+ "precision mediump float;\n"
+						+ "precision mediump int;\n"
+						+ "#else\n"
+						+ "#define lowp\n"
+						+ "#define mediump\n"
+						+ "#define highp\n"
+						+ "#endif\n"
+						+ source
+						.replace("varying", "in")
+						.replace("texture2D(", "texture(")
+						.replace("textureCube(", "texture(")
+						.replace("gl_FragColor", "fragColor");
+			} else {
+				// ES 2.0：扩展名用 GL_OES_EGL_image_external，且必须放在 precision 之前
+				return "#extension GL_OES_EGL_image_external : require\n"
+						+ "#ifdef GL_ES\n"
+						+ "precision mediump float;\n"
+						+ "precision mediump int;\n"
+						+ "#else\n"
+						+ "#define lowp\n"
+						+ "#define mediump\n"
+						+ "#define highp\n"
+						+ "#endif\n"
+						+ source;
+			}
+		}
+	}
 
 	private static String externalExtension() {
 		return Core.gl30 != null ? "GL_OES_EGL_image_external_essl3" : "GL_OES_EGL_image_external";
@@ -83,7 +130,7 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 	private boolean setupRenderer () {
 		if (surface != null) return true;
 		if (renderer == null) {
-			shader = new Shader(vertexShader, fragmentShader);
+			shader = new OesShader(vertexShader, fragmentShader);
 			renderer = new ImmediateModeRenderer20(4, false, false, 1, shader);
 			transform = new Mat().setOrtho(0, 0, 1, 1);
 		} else if (initialized) {
