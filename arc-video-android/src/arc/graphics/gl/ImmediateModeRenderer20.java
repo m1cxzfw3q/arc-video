@@ -67,10 +67,6 @@ public class ImmediateModeRenderer20 implements ImmediateModeRenderer {
 		vertices = new float[maxVertices * (mesh.vertexSize / 4)];
 		vertexSize = mesh.vertexSize / 4;
 
-		for (VertexAttribute a : attribs) {
-			System.out.println("attr: " + a.alias + ", components: " + a.components);
-		}
-
 		int offset = 3;                              // position 占 3 floats
 		normalOffset = hasNormals ? offset : -1;
 		if (hasNormals) offset += 3;                 // 只有 hasNormals 才推进
@@ -137,12 +133,6 @@ public class ImmediateModeRenderer20 implements ImmediateModeRenderer {
 	public void texCoord (float u, float v) {
 		if (texCoordOffset >= 0) {
 			int idx = vertexIdx + texCoordOffset + numSetTexCoords;
-			if (idx + 1 >= vertices.length) {
-				throw new ArrayIndexOutOfBoundsException(
-						"idx=" + idx + " vertexIdx=" + vertexIdx + " texCoordOffset=" + texCoordOffset
-								+ " numSetTexCoords=" + numSetTexCoords + " vertexSize=" + vertexSize
-								+ " vertices.len=" + vertices.length + " numVertices=" + numVertices);
-			}
 			vertices[idx]     = u;
 			vertices[idx + 1] = v;
 			numSetTexCoords += 2;

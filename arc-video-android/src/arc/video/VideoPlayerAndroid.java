@@ -200,7 +200,7 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 					fbo = null;
 				}
 				if (fbo == null) {
-					fbo = new FrameBuffer(Pixmap.Format.rgb888, player.getVideoWidth(), player.getVideoHeight(), false);
+					fbo = new FrameBuffer(player.getVideoWidth(), player.getVideoHeight(), false);
 				}
 				prepared = true;
 				player.setVolume(currentVolume, currentVolume);
@@ -278,6 +278,13 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 		if (!renderToFbo) return true;
 
 		fbo.begin();
+		Core.gl.glDisable(GL20.GL_DEPTH_TEST);
+		Core.gl.glDisable(GL20.GL_CULL_FACE);
+		Log.info("[arc-video] fbo=" + fbo.getWidth() + "x" + fbo.getHeight()
+				+ " tex=" + fbo.getTexture().getTextureObjectHandle()
+				+ " oesTex=" + getTextureExternal()
+				+ " frameAvailable=" + frameAvailable
+				+ " prepared=" + prepared);
 		shader.bind();
 
 		Core.gl.glActiveTexture(GL20.GL_TEXTURE0);
@@ -294,6 +301,7 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 		renderer.vertex(1, 1, 0);
 		renderer.end();
 		fbo.end();
+		Log.info("[arc-video] post-draw, glError=" + Core.gl.glGetError());
 
 		Texture texture = fbo.getTexture();
 		if (frame != texture) {
