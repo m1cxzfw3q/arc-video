@@ -33,7 +33,6 @@ import arc.Core;
 import arc.backend.android.AndroidApplication;
 import arc.files.Fi;
 import arc.graphics.GL20;
-import arc.graphics.Pixmap;
 import arc.graphics.Texture;
 import arc.graphics.gl.FrameBuffer;
 import arc.graphics.gl.ImmediateModeRenderer20;
@@ -42,6 +41,7 @@ import arc.math.Mat;
 import arc.util.Buffers;
 import arc.util.Log;
 import arc.util.Nullable;
+import arc.util.Reflect;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -273,45 +273,32 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 		if (surface == null || !frameAvailable || (fbo == null && renderToFbo)) return false;
 		frameAvailable = false;
 
-		while (Core.gl.glGetError() != 0) {}
-		Log.info("[arc] cleared");
-
 		videoTexture.updateTexImage();
-		Log.info("[arc] after updateTexImage err=" + Core.gl.glGetError());
-
 		if (!renderToFbo) return true;
 
 		fbo.begin();
-		Log.info("[arc] after fbo.begin err=" + Core.gl.glGetError());
-
 		Core.gl.glDisable(GL20.GL_DEPTH_TEST);
 		Core.gl.glDisable(GL20.GL_CULL_FACE);
-		Log.info("[arc] after disable err=" + Core.gl.glGetError());
-
 		shader.bind();
-		Log.info("[arc] after shader.bind err=" + Core.gl.glGetError());
-
 		Core.gl.glActiveTexture(GL20.GL_TEXTURE0);
 		Core.gl.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, getTextureExternal());
-		Log.info("[arc] after bindTex err=" + Core.gl.glGetError());
-
 		shader.setUniformi("u_sampler0", 0);
-		Log.info("[arc] after uniform err=" + Core.gl.glGetError());
-
 		renderer.begin(transform, GL20.GL_TRIANGLE_STRIP);
-		Log.info("[arc] after renderer.begin err=" + Core.gl.glGetError());
-
 		renderer.texCoord(0, 0); renderer.vertex(0, 0, 0);
 		renderer.texCoord(1, 0); renderer.vertex(1, 0, 0);
 		renderer.texCoord(0, 1); renderer.vertex(0, 1, 0);
 		renderer.texCoord(1, 1); renderer.vertex(1, 1, 0);
-		Log.info("[arc] after vertex emit err=" + Core.gl.glGetError());
+
+		int prog = Reflect.get(shader, "program");
+		Log.info("[arc] program=" + prog);
+		Log.info("[arc] u_projModelView=" + Core.gl.glGetUniformLocation(prog, "u_projModelView"));
+		Log.info("[arc] u_sampler0    =" + Core.gl.glGetUniformLocation(prog, "u_sampler0"));
+		Log.info("[arc] a_position      =" + Core.gl.glGetAttribLocation(prog, "a_position"));
+		Log.info("[arc] a_texcoord0     =" + Core.gl.glGetAttribLocation(prog, "a_texcoord0"));
+		Log.info("[arc] a_texCoord0     =" + Core.gl.glGetAttribLocation(prog, "a_texCoord0"));
 
 		renderer.end();
-		Log.info("[arc] after renderer.end err=" + Core.gl.glGetError());
-
 		fbo.end();
-		Log.info("[arc] after fbo.end err=" + Core.gl.glGetError());
 
 		Texture texture = fbo.getTexture();
 		if (frame != texture) {
