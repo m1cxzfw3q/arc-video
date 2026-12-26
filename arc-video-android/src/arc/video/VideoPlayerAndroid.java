@@ -271,37 +271,47 @@ public class VideoPlayerAndroid extends AbstractVideoPlayer implements VideoPlay
 	@Override
 	public boolean update () {
 		if (surface == null || !frameAvailable || (fbo == null && renderToFbo)) return false;
-
 		frameAvailable = false;
+
+		while (Core.gl.glGetError() != 0) {}
+		Log.info("[arc] cleared");
+
 		videoTexture.updateTexImage();
+		Log.info("[arc] after updateTexImage err=" + Core.gl.glGetError());
 
 		if (!renderToFbo) return true;
 
 		fbo.begin();
+		Log.info("[arc] after fbo.begin err=" + Core.gl.glGetError());
+
 		Core.gl.glDisable(GL20.GL_DEPTH_TEST);
 		Core.gl.glDisable(GL20.GL_CULL_FACE);
-		Log.info("[arc-video] fbo=" + fbo.getWidth() + "x" + fbo.getHeight()
-				+ " tex=" + fbo.getTexture().getTextureObjectHandle()
-				+ " oesTex=" + getTextureExternal()
-				+ " frameAvailable=" + frameAvailable
-				+ " prepared=" + prepared);
+		Log.info("[arc] after disable err=" + Core.gl.glGetError());
+
 		shader.bind();
+		Log.info("[arc] after shader.bind err=" + Core.gl.glGetError());
 
 		Core.gl.glActiveTexture(GL20.GL_TEXTURE0);
 		Core.gl.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, getTextureExternal());
+		Log.info("[arc] after bindTex err=" + Core.gl.glGetError());
+
 		shader.setUniformi("u_sampler0", 0);
+		Log.info("[arc] after uniform err=" + Core.gl.glGetError());
+
 		renderer.begin(transform, GL20.GL_TRIANGLE_STRIP);
-		renderer.texCoord(0, 0);
-		renderer.vertex(0, 0, 0);
-		renderer.texCoord(1, 0);
-		renderer.vertex(1, 0, 0);
-		renderer.texCoord(0, 1);
-		renderer.vertex(0, 1, 0);
-		renderer.texCoord(1, 1);
-		renderer.vertex(1, 1, 0);
+		Log.info("[arc] after renderer.begin err=" + Core.gl.glGetError());
+
+		renderer.texCoord(0, 0); renderer.vertex(0, 0, 0);
+		renderer.texCoord(1, 0); renderer.vertex(1, 0, 0);
+		renderer.texCoord(0, 1); renderer.vertex(0, 1, 0);
+		renderer.texCoord(1, 1); renderer.vertex(1, 1, 0);
+		Log.info("[arc] after vertex emit err=" + Core.gl.glGetError());
+
 		renderer.end();
+		Log.info("[arc] after renderer.end err=" + Core.gl.glGetError());
+
 		fbo.end();
-		Log.info("[arc-video] post-draw, glError=" + Core.gl.glGetError());
+		Log.info("[arc] after fbo.end err=" + Core.gl.glGetError());
 
 		Texture texture = fbo.getTexture();
 		if (frame != texture) {
